@@ -6,7 +6,7 @@ Finds mistakes in your animation, tells you the exact frame, and fixes what it c
 
 ## Install
 
-1. Download **[animation_doctor-4.0.0.zip](https://github.com/alidogankara377-wq/animation-doctor/raw/main/download/animation_doctor-4.0.0.zip)**. Do not unzip it.
+1. Download **[animation_doctor-4.1.0.zip](https://github.com/alidogankara377-wq/animation-doctor/raw/main/download/animation_doctor-4.1.0.zip)**. Do not unzip it.
 2. In Blender open **Edit > Preferences > Get Extensions**, click the small arrow at the top right and choose **Install from Disk**.
 3. Pick the zip file.
 
@@ -26,6 +26,7 @@ Made for Blender 5. Tested on Blender 5.3.1 on Windows. It needs nothing else to
 | Motion | one-frame spikes, 360° rotation flips, jitter, robotic linear motion, teleporting, flicker |
 | Characters | sliding, sinking or floating feet, limbs inside the body, twisted limbs, flipped joints, popping knees, balance, unreal jumps, frozen poses |
 | Mesh and hair | skin tearing or overstretching, hair leaving the skin |
+| Crashes and vehicles (new in 4.1) | cracks that close by themselves, wheels that only partly turn, twin-axle wheels orbiting each other |
 | Scene | ground penetration, overlapping objects, loop seam, motion that ends too early, unbaked simulations, missing textures, empty targets |
 | Camera | camera inside an object, subject out of frame or hidden, turns that are too fast, one-frame jumps |
 
@@ -46,7 +47,7 @@ Not everything can be fixed automatically. Lines with a tool icon can; for the r
 
 Animasyondaki hataları bulur, hangi karede olduğunu gösterir ve düzeltebildiğini düzeltir. Eski hareket her zaman saklanır, tek tuşla geri gelir.
 
-1. **[animasyon_doktoru-4.0.0.zip](https://github.com/alidogankara377-wq/animation-doctor/raw/main/download/animasyon_doktoru-4.0.0.zip)** dosyasını indir, zip'i açma.
+1. **[animasyon_doktoru-4.1.0.zip](https://github.com/alidogankara377-wq/animation-doctor/raw/main/download/animasyon_doktoru-4.1.0.zip)** dosyasını indir, zip'i açma.
 2. Blender'da **Edit > Preferences > Get Extensions** sayfasını aç, sağ üstteki küçük oka basıp **Install from Disk** seç ve zip dosyasını göster.
 3. 3D görünümde **N** tuşuna bas, **Anim Doktoru** sekmesini aç, **Tara**'ya bas.
 
