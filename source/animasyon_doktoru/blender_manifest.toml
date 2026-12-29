@@ -1,0 +1,13 @@
+schema_version = "1.0.0"
+id = "animasyon_doktoru"
+version = "4.0.0"
+name = "Animasyon Doktoru"
+tagline = "Animasyon hatalarini bulur ve yedek alarak duzeltir"
+maintainer = "KinetiGlass"
+type = "add-on"
+tags = ["Animation", "Rigging"]
+blender_version_min = "5.0.0"
+license = ["SPDX:GPL-3.0-or-later"]
+
+[permissions]
+files = "Write reports next to the blend file"
