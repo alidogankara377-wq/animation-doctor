@@ -2,7 +2,7 @@
 # Animasyon Doktoru / Animation Doctor - Blender 5.x
 # Kurulum: Edit > Preferences > Add-ons > sag ustteki ok > Install from Disk > bu dosya
 # Kullanim: 3B gorunumde N tusu > "Anim Doktoru" sekmesi > Tara > listeden bak > Duzelt
-bl_info = {"name": "Animasyon Doktoru", "author": "KinetiGlass", "version": (4, 0, 0), "blender": (5, 0, 0),
+bl_info = {"name": "Animasyon Doktoru", "author": "KinetiGlass", "version": (4, 1, 0), "blender": (5, 0, 0),
            "location": "View3D > N paneli > Anim Doktoru", "category": "Animation",
            "description": "Animasyon hatalarini bulur, duzeltilebilenleri yedek alarak duzeltir"}
 import bpy, math, os, re, time, textwrap
@@ -14,7 +14,7 @@ from bpy_extras import anim_utils
 
 AYAK = r"(foot|ayak|hoof|paw|toynak|pati)"
 ONEK = "AD_"          # eklentinin olusturdugu her seyin on eki
-AGIR = {"SIVRI", "TAKLA", "ISINLANMA", "AYAK", "YIRTIK", "KURK", "CARPIS", "ZEMIN", "HAVADA", "EKLEM", "DOSYA", "KAMERA", "TITREME", "YANIP", "UZUV", "GOMUK", "BASMIYOR", "UCUS"}   # izleyicinin gorecegi kusurlar
+AGIR = {"SIVRI", "TAKLA", "ISINLANMA", "AYAK", "YIRTIK", "KURK", "CARPIS", "ZEMIN", "HAVADA", "EKLEM", "DOSYA", "KAMERA", "TITREME", "YANIP", "UZUV", "GOMUK", "BASMIYOR", "UCUS", "IYILESME", "YORUNGE", "TEKER"}   # izleyicinin gorecegi kusurlar
 ELLE = {"yerinde", "ucus", "denge"}   # toplu duzeltmeye girmez: bilerek yapilmis olabilir
 
 
@@ -42,6 +42,8 @@ TAVSIYE = {
     "KURK": "Düzelt: her kıl kendi deri parçasına bağlanır.", "EKLEM": "Bükülme yönü (pole) hedefi ekle ya da o karedeki dönüşü düzelt.", "DIZ": "Ayağı biraz yaklaştır ya da kalçayı alçalt, bacak tam açılmasın.",
     "DONUK": "Hafif nefes ya da ağırlık değiştirme hareketi ekle.", "KAMERA": "Kamera yolunu yavaşlat, yumuşat ya da nesneden uzaklaştır.", "KADRAJ": "Kamerayı konuya döndür ya da önündeki nesneyi çek.",
     "YANIP": "O karedeki anahtarı sil. Bilerek flaşsa dokunma.", "ONBELLEK": "Çekimden önce benzetimi pişir (Bake).", "BITIS": "Sahnenin son karesini kısalt ya da hareketi uzat.", "DONGU": "Son kareyi ilk karenin bir öncesine denk getir.",
+    "IYILESME": "Kırılma ve ezilme kalıcı olmalı: açılan yeri açık tut ya da benzetimde bağı kopar. Lastik gibi esnek nesneyse dokunma.", "YORUNGE": "Her tekeri kendi merkezinde döndür. Bilerek birlikte dönen parçaysa dokunma.",
+    "TEKER": "Tekerin bütün noktalarını aynı kemiğe ya da gruba bağla.",
     "DOSYA": "File > External Data > Find Missing Files.", "BAG": "Boş hedefi doldur ya da kullanılmayan parçayı sil.", "HATA": "Bu kontrol yapılamadı, sonucu temiz sayma."}
 
 def okunur(yol, i=0):
@@ -1037,6 +1039,82 @@ def resimli_rapor(s, B, klasor, desen=AYAK, ref=None, ref_kay=0, enk=24, yan=3, 
     yol = os.path.join(klasor, "rapor.html"); open(yol, "w", encoding="utf8").write("\n".join(H)); json.dump({"puan": puan(B), "bulgular": [{"imza": imza(b), "tur": b.tur, "kare": b.kare, "mesaj": b.mesaj, "sayi": sayi(b)} for b in B]}, open(json_, "w", encoding="utf8"), ensure_ascii=False, indent=1); return yol, len(gid), hata
 
 
+# ---------------------------------------------------------------- bicim degistiren nesneler (benzetim, sekil anahtari)
+def hizala(Y):
+    """Her kareyi ilk kareye rijit oturtur: geriye yalniz bicim degisikligi kalir. Y: kare x nokta x 3"""
+    A = Y[0] - Y[0].mean(0); q = Y - Y.mean(1, keepdims=True); U, _, V = np.linalg.svd(np.einsum('fni,nj->fij', q, A)); D = np.ones((len(Y), 3)); D[:, 2] = np.sign(np.linalg.det(U @ V)); return np.einsum('fni,fij->fnj', q, (U * D[:, None]) @ V)
+
+def donenler(Y, L):
+    """Govdeye gore 60 dereceden cok donen parcalarin (teker, pervane) noktalari"""
+    Q = hizala(Y); d = np.zeros(len(L), bool)
+    for l in np.unique(L):
+        w = np.nonzero(L == l)[0]
+        if len(w) < 4: continue
+        w = w[::max(1, len(w) // 60)]; q = Q[:, w] - Q[:, w].mean(1, keepdims=True); U, _, V = np.linalg.svd(np.einsum('fni,nj->fij', q, q[0])); D = np.ones((len(q), 3)); D[:, 2] = np.sign(np.linalg.det(U @ V)); R = (U * D[:, None]) @ V
+        d[L == l] = (np.degrees(np.arccos(np.clip((np.trace(R, axis1=1, axis2=2) - 1) / 2, -1, 1))).max() > 60)
+    return d
+
+def yarik_olc(Y, enk=700):
+    """Basta komsu olan noktalar acilip sonra geri kapaniyor mu. -> (acilma, kalan oran, acildigi kare, kapandigi kare, cift sayisi) ya da None"""
+    n = Y.shape[1]; k = np.linspace(0, n - 1, min(n, enk)).astype(int); P = Y[0][k]; boy = float(np.linalg.norm(np.ptp(P, 0)))
+    if len(k) < 20 or boy <= 0: return None
+    kd = KDTree(len(P)); [kd.insert(v, i) for i, v in enumerate(P)]; kd.balance(); C = np.array(sorted({(min(i, j), max(i, j)) for i, v in enumerate(P) for _, j, u in kd.find_n(v, 7) if i != j and u < .2 * boy}), int).reshape(-1, 2)
+    if len(C) < 10: return None
+    Q = Y[:, k]; a = np.linalg.norm(Q[:, C[:, 0]] - Q[:, C[:, 1]], axis=2) - np.linalg.norm(P[C[:, 0]] - P[C[:, 1]], axis=1); w = a.max(0) > .06 * boy
+    if w.sum() < max(4, .004 * len(C)): return None
+    m = a[:, w].mean(1); i = int(m.argmax()); j = i + int(m[i:].argmin()); return float(m[i]), float(max(0, m[j]) / m[i]), i, j, int(w.sum())
+
+def daire(q):
+    """Teker/jant gibi yuvarlak ve ince mi (yonunden bagimsiz). -> cap ya da 0. Egik duran cubuk ve kare daire sayilmaz."""
+    if len(q) < 8: return 0
+    c = q - q.mean(0); _, S, V = np.linalg.svd(c, full_matrices=False)
+    if S[0] <= 1e-9 or S[1] / S[0] < .9: return 0
+    r = np.linalg.norm(c @ V[:2].T, axis=1); cap = 2 * float(r.max()); return cap if r.max() / math.sqrt((r * r).mean()) < 1.55 and np.ptp(c @ V[2]) < .6 * cap else 0
+
+def yorunge_olc(Y, L):
+    """L: her noktanin parca numarasi. Es iki yuvarlak parca, aralarindaki sabit bir nokta cevresinde birbirini dolaniyor mu. -> [(aci, a, b, kare)]"""
+    Q = hizala(Y); R = []; T = []
+    for l in np.unique(L):
+        g = daire(Q[0][L == l])
+        if g: T.append((l, Q[:, L == l].mean(1), g))
+    for i, (a, A, ca) in enumerate(T):
+        for b, B, cb in T[i + 1:]:
+            d = B - A; u = np.linalg.norm(d, axis=1); o = (A + B) / 2
+            if any(cc > 1.8 * ca and np.linalg.norm(C[0] - o[0]) < .6 * cc and cc > .8 * u[0] for _, C, cc in T): continue   # bijon: daha buyuk bir tekerin ustunde
+            if abs(ca / cb - 1) > .1 or u[0] < .95 * ca or u[0] > 3 * ca or np.ptp(u) > .15 * u[0] or np.linalg.norm(o - o[0], axis=1).max() > .35 * u[0]: continue
+            f = np.degrees(np.arccos(np.clip((d @ d[0]) / (u * u[0]), -1, 1)))
+            if f.max() > 25: R.append((float(f.max()), a, b, int((f > 25).argmax())))
+    return sorted(R, key=lambda r: -r[0])
+
+def teker_bozuk(Y, L, ilk=None):
+    """Bastan yuvarlak ve ince olan parca (teker, jant) seklini koruyor mu: yarisi donup yarisi durursa yirtilir. -> [(sapma orani, parca, kare)]
+    ilk: noktalarin dinlenme hali; verilirse daha ilk karede bozuk olan da yakalanir"""
+    R = []; e = 0 if ilk is None else 1
+    if e: Y = np.concatenate([np.asarray(ilk)[None], Y])
+    for l in np.unique(L):
+        w = np.nonzero(L == l)[0]; q = Y[:, w]; g = daire(q[0]) if len(w) >= 12 else 0
+        if not g: continue
+        q = hizala(q); a = np.linalg.norm(q - q[0] + q[0].mean(0), axis=2).max(1) / g
+        if a.max() > .3: R.append((float(a.max()), l, max(0, int((a > .3).argmax()) - e)))
+    return sorted(R, key=lambda r: -r[0])
+
+def bicim_tara(s, o, f0, f1, adim):
+    """Iskeletsiz ama bicim degistiren (benzetim, sekil anahtari, onbellek) nesne: kendi kendine duzelen kirik, birbirini dolanan tekerler."""
+    F = list(range(f0, f1 + 1, max(1, adim, (f1 - f0) // 150))); m = o.data; n = len(m.vertices)
+    if n < 20 or n > 400000 or len(F) < 5: return []
+    l, _ = adalar(m); k = np.unique(np.concatenate([np.linspace(0, n - 1, min(n, 1500)).astype(int)] + [i[::max(1, len(i) // 40)] for i in (np.nonzero(l == a)[0] for a in np.unique(l)[:60])])); Y = []
+    for f in F:
+        s.frame_set(f); e = o.evaluated_get(bpy.context.evaluated_depsgraph_get()); g = e.to_mesh(); q = ag_nokta(g, e.matrix_world) if len(g.vertices) == n else None; e.to_mesh_clear()
+        if q is None: return []
+        Y.append(q[k])
+    Y = np.array(Y); B = []; sb = ~donenler(Y, l[k]); r = yarik_olc(Y[:, sb]) if sb.sum() > 20 else None
+    if r and r[1] < .5: B.append(Bulgu("IYILESME", o, F[r[3]], f"{F[r[2]]}. karede {r[0] * 100:.0f} cm açılan yer kendi kendine kapanıyor (%{r[1] * 100:.0f} kaldı)"))
+    y = yorunge_olc(Y, l[k]) if len(np.unique(l)) > 1 else []
+    t = teker_bozuk(Y, l[k], ag_nokta(m, o.matrix_world)[k])
+    if t: B.append(Bulgu("TEKER", o, F[t[0][2]], f"yuvarlak parça (teker) şeklini kaybediyor: yarısı dönüp yarısı duruyor olabilir (%{t[0][0] * 100:.0f} sapma, {len(t)} parça)"))
+    if y: B.append(Bulgu("YORUNGE", o, F[y[0][3]], f"iki teker kendi milinde değil, birbirinin çevresinde dönüyor ({y[0][0]:.0f} derece, {len(y)} çift)"))
+    return B
+
 def sahne_tara(s):
     """Pisirilmemis benzetim, erken biten hareket, olceksiz iskelet."""
     B = []; son = None; fps = s.render.fps / s.render.fps_base
@@ -1075,7 +1153,7 @@ def rapor(s, B):
 
 # ---------------------------------------------------------------- ana islev
 SON = []
-def tara(s, ayak=True, zemin=True, carpis=True, zemin_z=0., adim=2, kay=.01, desen=AYAK, secili=None, deri=True, kil=True, kamera=True, dongu=False, ilerle=None, govde=True):
+def tara(s, ayak=True, zemin=True, carpis=True, zemin_z=0., adim=2, kay=.01, desen=AYAK, secili=None, deri=True, kil=True, kamera=True, dongu=False, ilerle=None, govde=True, bicim=True):
     """secili: konu nesneleri (yere girme, ic ice gecme, kadraj). Digerleri butun sahnede."""
     global SON
     k0 = s.frame_current; f0, f1 = s.frame_start, s.frame_end; g = secili or []; mesh = [o for o in g if o.type == 'MESH']; I = []
@@ -1089,6 +1167,7 @@ def tara(s, ayak=True, zemin=True, carpis=True, zemin_z=0., adim=2, kay=.01, des
             I.append(lambda o=o: ile(s, lambda: eklem_tara(s, o, f0, f1, desen), kemik=True))
         if deri and gorunur and o.type == 'MESH' and any(m.type == 'ARMATURE' and m.object for m in o.modifiers): I.append(lambda o=o: ile(s, lambda: deri_tara(s, o, f0, f1, adim)))
         if govde and gorunur and o.type == 'MESH' and any(m.type == 'ARMATURE' and m.object for m in o.modifiers): I.append(lambda o=o: ile(s, lambda: govde_tara(s, o, f0, f1, adim, desen)))
+        if bicim and gorunur and o.type == 'MESH' and not any(m.type == 'ARMATURE' for m in o.modifiers) and ((o.data.shape_keys and egriler(o.data.shape_keys)) or any(m.type in {'MESH_CACHE', 'MESH_SEQUENCE_CACHE', 'SOFT_BODY', 'NODES', 'CLOTH'} for m in o.modifiers)): I.append(lambda o=o: ile(s, lambda: bicim_tara(s, o, f0, f1, adim), o))
         if kil and gorunur and o.type == 'CURVES': I.append(lambda o=o: ile(s, lambda: kil_tara(s, o, f0, f1, adim), o))
     if zemin: I += [lambda o=o: ile(s, lambda: zemin_tara(s, o, zemin_z, f0, f1, adim)) for o in mesh]
     if carpis and len(mesh) > 1: I.append(lambda: ile(s, lambda: carpis_tara(s, mesh, f0, f1, adim)))

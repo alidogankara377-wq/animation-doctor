@@ -1,6 +1,6 @@
 schema_version = "1.0.0"
 id = "animasyon_doktoru"
-version = "4.0.0"
+version = "4.1.0"
 name = "Animasyon Doktoru"
 tagline = "Animasyon hatalarini bulur ve yedek alarak duzeltir"
 maintainer = "KinetiGlass"
