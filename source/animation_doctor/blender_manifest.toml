@@ -1,6 +1,6 @@
 schema_version = "1.0.0"
 id = "animation_doctor"
-version = "4.0.0"
+version = "4.1.0"
 name = "Animation Doctor"
 tagline = "Finds animation mistakes and fixes them with a backup"
 maintainer = "KinetiGlass"
